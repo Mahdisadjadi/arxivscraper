@@ -62,13 +62,12 @@ class Record(object):
     def _get_affiliation(self) -> List[str]:
         """Extract affiliation of authors"""
         authors = self.xml.findall(ARXIV + "authors/" + ARXIV + "author")
-        try:
-            affiliation = [
-                author.find(ARXIV + "affiliation").text.lower() for author in authors
-            ]
-            return affiliation
-        except AttributeError:
-            return []
+        affiliations = []
+        for author in authors:
+            aff = author.find(ARXIV + "affiliation")
+            if aff is not None and aff.text:
+                affiliations.append(aff.text.lower())
+        return affiliations
 
     def output(self) -> Dict:
         """Data for each paper record"""
