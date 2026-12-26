@@ -32,14 +32,14 @@ class Record(object):
             return (
                 self.xml.find(namespace + tag).text.strip().lower().replace("\n", " ")
             )
-        except:
+        except AttributeError:
             return ""
 
     def _get_name(self, parent, attribute) -> str:
         """Extracts author name from an xml field"""
         try:
             return parent.find(ARXIV + attribute).text.lower()
-        except:
+        except AttributeError:
             return "n/a"
 
     def _get_authors(self) -> List[str]:
@@ -50,7 +50,7 @@ class Record(object):
         full_names = [a + " " + b for a, b in zip(first_names, last_names)]
         return full_names
 
-    def _get_affiliation(self) -> str:
+    def _get_affiliation(self) -> List[str]:
         """Extract affiliation of authors"""
         authors = self.xml.findall(ARXIV + "authors/" + ARXIV + "author")
         try:
@@ -58,7 +58,7 @@ class Record(object):
                 author.find(ARXIV + "affiliation").text.lower() for author in authors
             ]
             return affiliation
-        except:
+        except AttributeError:
             return []
 
     def output(self) -> Dict:
