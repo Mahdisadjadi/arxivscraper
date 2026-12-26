@@ -6,9 +6,7 @@ abstract, authors, and affiliations. The results are
 returned as a list of dictionaries.
 """
 
-import argparse
 import datetime
-import json
 import logging
 import time
 import xml.etree.ElementTree as ET
@@ -18,6 +16,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from .categories import (
+    PHYSICS_RELATED_CATEGORIES,
+    format_category_for_oai,
+    validate_category,
+)
+from .cli import get_arguments
 from .constants import (
     ARXIV,
     BASE,
@@ -25,29 +29,23 @@ from .constants import (
     DEFAULT_RETRY_DELAY,
     DEFAULT_TIMEOUT,
     OAI,
-    cats,
-    subcats,
+)
+from .filters import (
+    VALID_FILTER_MODES,
+    apply_filters,
+    get_filterable_values,
+    record_matches_filters,
 )
 from .record import Record
 
 logger = logging.getLogger(__name__)
 
-VALID_FILTER_MODES = ("any", "all", "all_keys")
-
-PHYSICS_RELATED_CATEGORIES = {
-    "astro-ph": "physics:astro-ph",
-    "cond-mat": "physics:cond-mat",
-    "gr-qc": "physics:gr-qc",
-    "hep-ex": "physics:hep-ex",
-    "hep-lat": "physics:hep-lat",
-    "hep-ph": "physics:hep-ph",
-    "hep-th": "physics:hep-th",
-    "math-ph": "physics:math-ph",
-    "nlin": "physics:nlin",
-    "nucl-ex": "physics:nucl-ex",
-    "nucl-th": "physics:nucl-th",
-    "quant-ph": "physics:quant-ph",
-}
+__all__ = [
+    "PHYSICS_RELATED_CATEGORIES",
+    "VALID_FILTER_MODES",
+    "Scraper",
+    "get_arguments",
+]
 
 
 class Scraper(object):
@@ -149,59 +147,10 @@ class Scraper(object):
         self.keys = list(self.filters.keys())
 
     def _validate_category(self, category: str) -> None:
-        """Validate that the category is a valid arXiv category.
-
-        Accepts formats:
-        - Base categories: 'cs', 'cond-mat', 'physics', etc.
-        - Subcategories: 'cs.SE', 'cs:SE', 'cond-mat.soft', etc.
-        - Legacy format: 'physics:cond-mat', 'physics:astro-ph', etc.
-        """
-        if category in cats:
-            return
-
-        if category.startswith("physics:"):
-            subcat = category[8:]
-            if subcat in PHYSICS_RELATED_CATEGORIES:
-                return
-
-        for base in cats:
-            if category.startswith(base + ".") or category.startswith(base + ":"):
-                subcat_full = category[len(base) + 1 :]
-                subcat_name = base + "." + subcat_full
-                if subcat_name in subcats.get(base, []):
-                    return
-
-        available = ", ".join(sorted(cats))
-        raise ValueError(
-            f"Invalid category: '{category}'. "
-            f"Valid base categories are: {available}. "
-            f"Use format 'category', 'category:subcategory', 'category.subcategory', or legacy 'physics:subcategory'."
-        )
+        validate_category(category)
 
     def _format_category_for_oai(self, category: str) -> str:
-        """Format category for arXiv OAI-PMH API.
-
-        Converts user-friendly format (cs.SE or cs:SE) to OAI-PMH format.
-        - Base category in main fields (cs, math, etc.) -> base_category:base_category
-        - Physics subcategories (astro-ph, cond-mat, etc.) -> physics:subcategory
-        - Legacy physics format (physics:cond-mat) -> already formatted, return as-is
-        - Other subcategories (cs.SE) -> base:base:subcat
-        """
-        if category in PHYSICS_RELATED_CATEGORIES:
-            return PHYSICS_RELATED_CATEGORIES[category]
-
-        if category.startswith("physics:"):
-            return category
-
-        if category in cats:
-            return f"{category}:{category}"
-
-        for base in cats:
-            if category.startswith(base + ".") or category.startswith(base + ":"):
-                subcat = category[len(base) + 1 :]
-                return f"{base}:{base}:{subcat}"
-
-        return category
+        return format_category_for_oai(category)
 
     def _parse_retry_after(self, header_value: Optional[str]) -> int:
         """Parses an HTTP Retry-After header (delay-seconds or HTTP-date)."""
@@ -298,65 +247,13 @@ class Scraper(object):
 
     @staticmethod
     def _get_filterable_values(record: Dict, key: str) -> Optional[List[str]]:
-        """Returns a list of string values for a filterable record field, or None."""
-        if key not in record:
-            return None
-        record_value = record[key]
-        if isinstance(record_value, str):
-            return [record_value]
-        if isinstance(record_value, list):
-            return record_value
-        return None
+        return get_filterable_values(record, key)
 
     def _record_matches_filters(self, record: Dict) -> bool:
-        """Evaluates keyword `filters` according to `filter_mode`."""
-        if self.filter_mode == "any":
-            for key in self.keys:
-                values = self._get_filterable_values(record, key)
-                if values is None:
-                    continue
-                if any(
-                    word.lower() in val.lower()
-                    for word in self.filters[key]
-                    for val in values
-                ):
-                    return True
-            return False
-
-        if self.filter_mode == "all":
-            for key in self.keys:
-                values = self._get_filterable_values(record, key)
-                if values is None:
-                    return False
-                for word in self.filters[key]:
-                    word_lower = word.lower()
-                    if not any(word_lower in val.lower() for val in values):
-                        return False
-            return True
-
-        # filter_mode == "all_keys": OR within each key, AND across keys
-        for key in self.keys:
-            values = self._get_filterable_values(record, key)
-            if values is None:
-                return False
-            words = self.filters[key]
-            if not words:
-                continue
-            if not any(
-                word.lower() in val.lower()
-                for word in words
-                for val in values
-            ):
-                return False
-        return True
+        return record_matches_filters(record, self.filters, self.filter_mode)
 
     def _apply_filters(self, record: Dict) -> bool:
-        """Applies keyword filters and optional `filter_func` (combined with AND)."""
-        if self.filters and not self._record_matches_filters(record):
-            return False
-        if self.filter_func is not None:
-            return bool(self.filter_func(record))
-        return True
+        return apply_filters(record, self.filters, self.filter_mode, self.filter_func)
 
     def _get_next_url_from_root(self, root: ET.Element) -> Optional[str]:
         """Extracts the resumption token URL from a parsed OAI-PMH XML root element."""
@@ -410,49 +307,3 @@ class Scraper(object):
         logger.info("Fetching is completed in %.1f seconds.", t1 - t0)
         logger.info("Total number of records: %s", len(all_records))
         return all_records
-
-
-def get_arguments():
-    parser = argparse.ArgumentParser(description="Scrape ArXiv for eprints")
-    parser.add_argument(
-        "--category",
-        type=str,
-        help="The category of scraped records",
-        required=True,
-    )
-    parser.add_argument(
-        "--date_from",
-        type=str,
-        help="starting date in format 'YYYY-MM-DD'",
-        required=False,
-        default=None,
-    )
-    parser.add_argument(
-        "--date_until",
-        type=str,
-        help="final date in format 'YYYY-MM-DD'",
-        required=False,
-        default=None,
-    )
-    parser.add_argument(
-        "--t",
-        type=int,
-        help="Waiting time between subsequent calls to API, triggered by Error 503",
-        required=False,
-        default=DEFAULT_RETRY_DELAY,
-    )
-    parser.add_argument(
-        "--timeout",
-        type=int,
-        help="Timeout in seconds after which the scraping stops",
-        required=False,
-        default=DEFAULT_TIMEOUT,
-    )
-    parser.add_argument(
-        "--filters",
-        type=json.loads,
-        help="A JSON dictionary where keys are used to limit the saved results",
-        required=False,
-        default={},
-    )
-    return parser.parse_args()
