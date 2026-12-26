@@ -11,10 +11,10 @@ import logging
 import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
-from typing import Callable, Dict, List, Literal, Optional
+from typing import Callable, Dict, Iterator, List, Literal, Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from .categories import (
     PHYSICS_RELATED_CATEGORIES,
@@ -28,6 +28,7 @@ from .constants import (
     DEFAULT_RETRY_ATTEMPTS,
     DEFAULT_RETRY_DELAY,
     DEFAULT_TIMEOUT,
+    DEFAULT_USER_AGENT,
     OAI,
 )
 from .filters import (
@@ -108,6 +109,9 @@ class Scraper(object):
         filters: Optional[Dict[str, List[str]]] = None,
         filter_mode: Literal["any", "all", "all_keys"] = "any",
         filter_func: Optional[Callable[[Dict], bool]] = None,
+        user_agent: str = DEFAULT_USER_AGENT,
+        lowercase: bool = True,
+        raise_on_error: bool = False,
     ):
         self.cat = str(category)
         self._validate_category(self.cat)
@@ -122,6 +126,9 @@ class Scraper(object):
         self.retry_delay = t
         self.timeout = timeout
         self.retry_attempts = retry_attempts
+        self.user_agent = user_agent
+        self.lowercase = lowercase
+        self.raise_on_error = raise_on_error
 
         # Set the date range
         today = datetime.date.today()
@@ -182,7 +189,8 @@ class Scraper(object):
                     raise TimeoutError("Scraping timeout exceeded.")
                 request_timeout = min(self.timeout, remaining)
             try:
-                with urlopen(url, timeout=request_timeout) as response:
+                req = Request(url, headers={"User-Agent": self.user_agent})
+                with urlopen(req, timeout=request_timeout) as response:
                     return response.read()
             except HTTPError as e:
                 if e.code == 503:
@@ -230,7 +238,7 @@ class Scraper(object):
             meta = metadata.find(ARXIV + "arXiv")
             if meta is None:
                 continue
-            record_data = Record(meta).output()
+            record_data = Record(meta, lowercase=self.lowercase).output()
             if self.append_all or self._apply_filters(record_data):
                 extracted_records.append(record_data)
         return extracted_records
@@ -274,11 +282,27 @@ class Scraper(object):
 
         return self._get_next_url_from_root(root)
 
-    def scrape(self) -> List[Dict]:
-        """Scrapes records from ArXiv."""
+    def _check_oai_error(self, root: ET.Element) -> bool:
+        """Inspect OAI-PMH <error> elements.
+
+        Returns True when the response is a benign ``noRecordsMatch`` (stop cleanly).
+        Raises RuntimeError for any other OAI-PMH error.
+        """
+        error_elem = root.find(OAI + "error")
+        if error_elem is None:
+            return False
+        code = error_elem.attrib.get("code", "unknown")
+        message = (error_elem.text or "").strip()
+        if code == "noRecordsMatch":
+            logger.info("No records matched query: %s", message or code)
+            return True
+        raise RuntimeError(f"OAI-PMH error ({code}): {message}")
+
+    def iter_scrape(self) -> Iterator[Dict]:
+        """Yields scraped records page-by-page from ArXiv."""
         t0 = time.monotonic()
         deadline = t0 + self.timeout
-        all_records: List[Dict] = []
+        total = 0
         url: Optional[str] = self.url
         k = 1
         while url:
@@ -292,12 +316,20 @@ class Scraper(object):
                     root = ET.fromstring(xml_data)
                 except ET.ParseError as e:
                     logger.error("XML parsing error: %s", e)
+                    if self.raise_on_error:
+                        raise
                     break
-                all_records.extend(self._parse_records_from_root(root))
+                if self._check_oai_error(root):
+                    break
+                for record_data in self._parse_records_from_root(root):
+                    total += 1
+                    yield record_data
                 url = self._get_next_url_from_root(root)
                 k += 1
             except Exception as e:
                 logger.error("Error during scraping: %s", e)
+                if self.raise_on_error:
+                    raise
                 break
 
             if time.monotonic() >= deadline:
@@ -305,5 +337,8 @@ class Scraper(object):
 
         t1 = time.monotonic()
         logger.info("Fetching is completed in %.1f seconds.", t1 - t0)
-        logger.info("Total number of records: %s", len(all_records))
-        return all_records
+        logger.info("Total number of records: %s", total)
+
+    def scrape(self) -> List[Dict]:
+        """Scrapes records from ArXiv."""
+        return list(self.iter_scrape())
