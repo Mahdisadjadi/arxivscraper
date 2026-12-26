@@ -33,6 +33,13 @@ def validate_category(category: str) -> None:
         subcat = category[8:]
         if subcat in PHYSICS_RELATED_CATEGORIES:
             return
+        if ":" in subcat:
+            phys_base, phys_sub = subcat.split(":", 1)
+            if (
+                phys_base in PHYSICS_RELATED_CATEGORIES
+                and f"{phys_base}.{phys_sub}" in subcats.get(phys_base, [])
+            ):
+                return
 
     for base in cats:
         if category.startswith(base + ".") or category.startswith(base + ":"):
@@ -55,6 +62,7 @@ def format_category_for_oai(category: str) -> str:
     Converts user-friendly format (cs.SE or cs:SE) to OAI-PMH format.
     - Base category in main fields (cs, math, etc.) -> base_category:base_category
     - Physics subcategories (astro-ph, cond-mat, etc.) -> physics:subcategory
+    - Physics sub-subcategories (cond-mat.soft, astro-ph.CO) -> physics:cond-mat:soft
     - Legacy physics format (physics:cond-mat) -> already formatted, return as-is
     - Other subcategories (cs.SE) -> base:base:subcat
     """
@@ -70,6 +78,8 @@ def format_category_for_oai(category: str) -> str:
     for base in cats:
         if category.startswith(base + ".") or category.startswith(base + ":"):
             subcat = category[len(base) + 1 :]
+            if base in PHYSICS_RELATED_CATEGORIES:
+                return f"{PHYSICS_RELATED_CATEGORIES[base]}:{subcat}"
             return f"{base}:{base}:{subcat}"
 
     return category

@@ -48,3 +48,16 @@ class TestCategoryValidation:
                     category=cat, date_from="2025-01-01", date_until="2025-01-02"
                 )
             assert "Invalid category" in str(exc_info.value)
+
+    def test_physics_subcategory_oai_format(self):
+        """Physics sub-subcategories map to physics:<base>:<sub> in OAI-PMH."""
+        for cat, expected in [
+            ("cond-mat.soft", "physics:cond-mat:soft"),
+            ("cond-mat:soft", "physics:cond-mat:soft"),
+            ("astro-ph.CO", "physics:astro-ph:CO"),
+            ("physics:cond-mat:soft", "physics:cond-mat:soft"),
+        ]:
+            scraper = arxivscraper.Scraper(
+                category=cat, date_from="2025-01-01", date_until="2025-01-02"
+            )
+            assert f"set={expected}" in scraper.url

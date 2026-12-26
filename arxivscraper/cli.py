@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterable, Optional, Sequence
 
-from .constants import DEFAULT_RETRY_DELAY, DEFAULT_TIMEOUT
+from .constants import DEFAULT_RETRY_DELAY, DEFAULT_TIMEOUT, DEFAULT_USER_AGENT
 from .filters import VALID_FILTER_MODES
 
 CSV_FIELDNAMES = (
@@ -87,6 +87,27 @@ def get_arguments(argv: Optional[Sequence[str]] = None):
         default=None,
         help="Output format override (inferred from --output extension otherwise).",
     )
+    parser.add_argument(
+        "--preserve-case",
+        dest="preserve_case",
+        action="store_true",
+        default=False,
+        help="Preserve original casing instead of lowercasing text fields.",
+    )
+    parser.add_argument(
+        "--raise-on-error",
+        dest="raise_on_error",
+        action="store_true",
+        default=False,
+        help="Raise errors instead of stopping and returning partial results.",
+    )
+    parser.add_argument(
+        "--user-agent",
+        dest="user_agent",
+        type=str,
+        default=DEFAULT_USER_AGENT,
+        help="Custom User-Agent header for OAI-PMH requests.",
+    )
     return parser.parse_args(argv)
 
 
@@ -150,9 +171,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         timeout=args.timeout,
         filters=args.filters,
         filter_mode=args.filter_mode,
+        user_agent=args.user_agent,
+        lowercase=not args.preserve_case,
+        raise_on_error=args.raise_on_error,
     )
-    records = scraper.scrape()
-    write_records(records, output_path=args.output, output_format=args.output_format)
+    write_records(
+        scraper.iter_scrape(),
+        output_path=args.output,
+        output_format=args.output_format,
+    )
     return 0
 
 

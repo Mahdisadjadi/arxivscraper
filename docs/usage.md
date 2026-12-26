@@ -27,9 +27,15 @@ The `Scraper` class accepts the following parameters:
 
 - `filter_func` (callable, optional): Custom predicate taking a record dict and returning `bool`. When both `filters` and `filter_func` are provided, they are combined with logical AND (`filter_func` only runs on records that pass `filters`).
 
+- `lowercase` (bool, optional): Lowercase extracted text fields (`title`, `abstract`, `authors`, `affiliation`, `categories`, `doi`). Default: `True` (for backwards compatibility). Pass `False` to preserve original casing.
+
+- `raise_on_error` (bool, optional): Raise exceptions (including non-`noRecordsMatch` OAI-PMH `<error>` responses and XML parse failures) instead of logging and returning partial results. Default: `False`.
+
+- `user_agent` (str, optional): Custom `User-Agent` header sent on OAI-PMH requests. Default: `'arxivscraper (+https://github.com/Mahdisadjadi/arxivscraper)'`.
+
 ## Output
 
-The `scrape()` method returns a list of dictionaries. Each dictionary represents a paper with the following fields:
+The `scrape()` method returns a list of dictionaries. For large date ranges or streaming pipelines, use `iter_scrape()` to yield records page-by-page without buffering everything in memory. Each dictionary represents a paper with the following fields:
 
 - `id`: arXiv ID
 - `title`: Paper title
@@ -122,4 +128,24 @@ scraper = arxivscraper.Scraper(
     filter_func=filter_func,
 )
 output = scraper.scrape()
+```
+
+## Command-Line Interface
+
+Installing the package exposes an `arxivscraper` command that streams results as JSONL (default) or CSV:
+
+```bash
+# Stream JSONL to stdout
+arxivscraper --category cond-mat.soft --date_from 2025-01-01 --date_until 2025-01-05
+
+# Write CSV with preserved casing and strict error handling
+arxivscraper \
+  --category cs.LG \
+  --date_from 2025-01-01 \
+  --date_until 2025-01-05 \
+  --filters '{"abstract": ["diffusion"]}' \
+  --filter-mode all_keys \
+  --preserve-case \
+  --raise-on-error \
+  --output papers.csv
 ```
