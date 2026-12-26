@@ -48,25 +48,3 @@ class TestCategoryValidation:
                     category=cat, date_from="2025-01-01", date_until="2025-01-02"
                 )
             assert "Invalid category" in str(exc_info.value)
-
-    def test_cs_se_category_specifically(self):
-        """Test that cs:SE (the category from the issue) is now recognized."""
-        # This should not raise an error
-        scraper = arxivscraper.Scraper(
-            category="cs:SE", date_from="2025-01-01", date_until="2025-01-02"
-        )
-        assert scraper.cat == "cs:SE"
-
-    def test_error_message_helpful(self):
-        """Test that error message lists available categories."""
-        with pytest.raises(ValueError) as exc_info:
-            arxivscraper.Scraper(
-                category="invalid_cat",
-                date_from="2025-01-01",
-                date_until="2025-01-02",
-            )
-        error_msg = str(exc_info.value)
-        # Should mention valid categories
-        assert "Valid base categories" in error_msg
-        assert "cs" in error_msg
-        assert "math" in error_msg

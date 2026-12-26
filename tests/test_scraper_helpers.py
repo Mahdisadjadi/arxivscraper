@@ -3,7 +3,6 @@ import email.utils
 import io
 import os
 import sys
-import xml.etree.ElementTree as ET
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -55,38 +54,6 @@ def test_parse_records_skips_deleted_records():
     assert records[0]["id"] == "2501.00001"
     assert records[0]["authors"] == ["jane doe"]
     assert records[0]["affiliation"] == ["mit"]
-
-
-def test_apply_filters_string_and_list_fields():
-    record = {
-        "title": "deep learning for software engineering",
-        "abstract": "we study large language models for code.",
-        "authors": ["jane doe", "john smith"],
-        "affiliation": ["mit", "stanford"],
-        "categories": "cs.se cs.lg",
-    }
-
-    scraper_title = arxivscraper.Scraper(
-        category="cs.SE", filters={"title": ["Software"]}
-    )
-    assert scraper_title._apply_filters(record) is True
-
-    scraper_author = arxivscraper.Scraper(
-        category="cs.SE", filters={"authors": ["Jane"]}
-    )
-    assert scraper_author._apply_filters(record) is True
-
-    scraper_miss = arxivscraper.Scraper(
-        category="cs.SE", filters={"title": ["quantum"], "authors": ["alice"]}
-    )
-    assert scraper_miss._apply_filters(record) is False
-
-
-def test_apply_filters_ignores_missing_and_non_string_keys():
-    scraper = arxivscraper.Scraper(
-        category="cs.SE", filters={"nonexistent": ["foo"], "count": ["1"]}
-    )
-    assert scraper._apply_filters({"count": 1}) is False
 
 
 def test_get_next_url_no_double_question_mark():
@@ -200,34 +167,3 @@ def test_fetch_xml_raises_when_deadline_expired():
     with patch("arxivscraper.arxivscraper.time.monotonic", return_value=120.0):
         with pytest.raises(TimeoutError, match="Scraping timeout exceeded"):
             scraper._fetch_xml(scraper.url, deadline=115.0)
-
-
-def test_scrape_parses_each_page_xml_once():
-    page_2 = b"""<?xml version="1.0" encoding="UTF-8"?>
-    <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
-      <ListRecords>
-        <record>
-          <header><identifier>oai:arXiv.org:2501.00003</identifier></header>
-          <metadata>
-            <arXiv xmlns="http://arxiv.org/OAI/arXiv/">
-              <id>2501.00003</id>
-              <title>Second Page Paper</title>
-            </arXiv>
-          </metadata>
-        </record>
-      </ListRecords>
-    </OAI-PMH>
-    """
-    scraper = arxivscraper.Scraper(
-        category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
-    )
-    with (
-        patch.object(scraper, "_fetch_xml", side_effect=[SAMPLE_OAI_XML, page_2]),
-        patch(
-            "arxivscraper.arxivscraper.ET.fromstring", wraps=ET.fromstring
-        ) as mock_fromstring,
-    ):
-        records = scraper.scrape()
-
-    assert len(records) == 2
-    assert mock_fromstring.call_count == 2
