@@ -17,6 +17,9 @@ classifiers = [
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+arxivscraper = "arxivscraper.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/Mahdisadjadi/arxivscraper"
 Repository = "https://github.com/Mahdisadjadi/arxivscraper"
