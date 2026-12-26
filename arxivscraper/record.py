@@ -12,8 +12,6 @@ class Record(object):
     """
 
     def __init__(self, xml_record):
-        """if not isinstance(object,ET.Element):
-        raise TypeError("")"""
         self.xml = xml_record
         self.id = self._get_text(ARXIV, "id")
         self.url = "https://arxiv.org/abs/" + self.id
