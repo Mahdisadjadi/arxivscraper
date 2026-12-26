@@ -159,7 +159,10 @@ def test_fetch_xml_caps_socket_timeout_to_remaining_deadline():
         ) as mock_urlopen,
     ):
         assert scraper._fetch_xml(scraper.url, deadline=115.0) == b"<ok/>"
-        mock_urlopen.assert_called_once_with(scraper.url, timeout=15.0)
+        assert mock_urlopen.call_count == 1
+        req, kwargs = mock_urlopen.call_args[0][0], mock_urlopen.call_args[1]
+        assert req.full_url == scraper.url
+        assert kwargs["timeout"] == 15.0
 
 
 def test_fetch_xml_raises_when_deadline_expired():

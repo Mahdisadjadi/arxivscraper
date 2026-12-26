@@ -6,6 +6,7 @@ BASE = get_oai_url("ListRecords")
 DEFAULT_TIMEOUT = 300
 DEFAULT_RETRY_DELAY = 30
 DEFAULT_RETRY_ATTEMPTS = 5
+DEFAULT_USER_AGENT = "arxivscraper (+https://github.com/Mahdisadjadi/arxivscraper)"
 
 
 # categories
