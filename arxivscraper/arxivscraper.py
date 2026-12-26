@@ -326,7 +326,7 @@ class Scraper(object):
             return None
         token = list_records.find(OAI + "resumptionToken")
         if token is not None and token.text:
-            return f"{BASE}resumptionToken={token.text}"
+            return f"{BASE}{urlencode({'resumptionToken': token.text})}"
         return None
 
     def scrape(self) -> List[Dict]:

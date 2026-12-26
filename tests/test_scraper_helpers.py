@@ -100,6 +100,19 @@ def test_get_next_url_returns_none_without_token():
     assert scraper._get_next_url(xml_no_token) is None
 
 
+def test_get_next_url_urlencodes_resumption_token():
+    xml_special_token = b"""<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
+      <ListRecords>
+        <resumptionToken>abc+123/456=789&amp;foo=bar</resumptionToken>
+      </ListRecords>
+    </OAI-PMH>"""
+    scraper = arxivscraper.Scraper(
+        category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
+    )
+    next_url = scraper._get_next_url(xml_special_token)
+    assert next_url == f"{BASE}resumptionToken=abc%2B123%2F456%3D789%26foo%3Dbar"
+
+
 def test_url_uses_oai_category_format():
     scraper = arxivscraper.Scraper(
         category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
