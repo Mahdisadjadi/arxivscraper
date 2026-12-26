@@ -1,11 +1,25 @@
 [project]
 name = "arxivscraper"
-version = "0.0.6"
+version = "0.0.7"
+description = "Get arXiv.org metadata within a date range and category"
+readme = "README.md"
+license = { text = "MIT" }
 authors = [
     { name = "mahdisadjadi", email = "sadjadi.seyedmahdi@gmail.com" }
 ]
+keywords = ["arxiv", "scraper", "api", "citation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+]
 requires-python = ">=3.10"
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Mahdisadjadi/arxivscraper"
+Repository = "https://github.com/Mahdisadjadi/arxivscraper"
 
 [dependency-groups]
 dev = [

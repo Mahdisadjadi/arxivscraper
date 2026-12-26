@@ -14,10 +14,10 @@ Use `pip` (or `pip3` for python3):
 $ pip install arxivscraper
 ```
 
-or download the source and use `setup.py`:
+or install from the source directory:
 
 ```bash
-$ python setup.py install
+$ pip install .
 ```
 
 To update the module using `pip`:

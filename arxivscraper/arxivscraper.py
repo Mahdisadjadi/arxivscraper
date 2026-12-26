@@ -4,9 +4,6 @@ for eprints in a specific category and date range. The
 scraper can also filter the results based on the title,
 abstract, authors, and affiliations. The results are
 returned as a list of dictionaries.
-
-Author: Mahdi Sadjadi (sadjadi.seyedmahdi[AT]gmail[DOT]com).
-Last update: March 2025
 """
 
 import argparse
