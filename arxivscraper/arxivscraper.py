@@ -11,6 +11,7 @@ import datetime
 import json
 import time
 import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 from typing import Callable, Dict, List, Literal, Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -199,6 +200,26 @@ class Scraper(object):
 
         return category
 
+    def _parse_retry_after(self, header_value: Optional[str]) -> int:
+        """Parses an HTTP Retry-After header (delay-seconds or HTTP-date)."""
+        if not header_value:
+            return self.retry_delay
+        value = header_value.strip()
+        if not value:
+            return self.retry_delay
+        try:
+            return max(0, int(value))
+        except ValueError:
+            pass
+        try:
+            retry_dt = parsedate_to_datetime(value)
+            if retry_dt.tzinfo is None:
+                retry_dt = retry_dt.replace(tzinfo=datetime.timezone.utc)
+            now = datetime.datetime.now(datetime.timezone.utc)
+            return max(0, int((retry_dt - now).total_seconds()))
+        except (TypeError, ValueError, OverflowError):
+            return self.retry_delay
+
     def _fetch_xml(self, url: str) -> bytes:
         """Fetches the XML from the given URL with retry mechanism."""
         for attempt in range(self.retry_attempts):
@@ -207,7 +228,8 @@ class Scraper(object):
                     return response.read()
             except HTTPError as e:
                 if e.code == 503:
-                    retry_after = int(e.hdrs.get("retry-after", self.retry_delay))
+                    raw_retry_after = e.hdrs.get("retry-after") if e.hdrs else None
+                    retry_after = self._parse_retry_after(raw_retry_after)
                     print(f"Got 503. Retrying after {retry_after} seconds.")
                     if attempt == self.retry_attempts - 1:
                         raise
