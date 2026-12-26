@@ -3,8 +3,11 @@ import email.utils
 import io
 import os
 import sys
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 from urllib.error import HTTPError
+
+import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -167,3 +170,64 @@ def test_fetch_xml_503_with_invalid_retry_after_falls_back_to_default():
     ):
         assert scraper._fetch_xml(scraper.url) == b"<ok/>"
         mock_sleep.assert_called_once_with(7)
+
+
+def test_fetch_xml_caps_socket_timeout_to_remaining_deadline():
+    scraper = arxivscraper.Scraper(category="cs.SE", timeout=300)
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"<ok/>"
+
+    with (
+        patch("arxivscraper.arxivscraper.time.monotonic", return_value=100.0),
+        patch(
+            "arxivscraper.arxivscraper.urlopen", return_value=FakeResponse()
+        ) as mock_urlopen,
+    ):
+        assert scraper._fetch_xml(scraper.url, deadline=115.0) == b"<ok/>"
+        mock_urlopen.assert_called_once_with(scraper.url, timeout=15.0)
+
+
+def test_fetch_xml_raises_when_deadline_expired():
+    scraper = arxivscraper.Scraper(category="cs.SE", timeout=300)
+    with patch("arxivscraper.arxivscraper.time.monotonic", return_value=120.0):
+        with pytest.raises(TimeoutError, match="Scraping timeout exceeded"):
+            scraper._fetch_xml(scraper.url, deadline=115.0)
+
+
+def test_scrape_parses_each_page_xml_once():
+    page_2 = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
+      <ListRecords>
+        <record>
+          <header><identifier>oai:arXiv.org:2501.00003</identifier></header>
+          <metadata>
+            <arXiv xmlns="http://arxiv.org/OAI/arXiv/">
+              <id>2501.00003</id>
+              <title>Second Page Paper</title>
+            </arXiv>
+          </metadata>
+        </record>
+      </ListRecords>
+    </OAI-PMH>
+    """
+    scraper = arxivscraper.Scraper(
+        category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
+    )
+    with (
+        patch.object(scraper, "_fetch_xml", side_effect=[SAMPLE_OAI_XML, page_2]),
+        patch(
+            "arxivscraper.arxivscraper.ET.fromstring", wraps=ET.fromstring
+        ) as mock_fromstring,
+    ):
+        records = scraper.scrape()
+
+    assert len(records) == 2
+    assert mock_fromstring.call_count == 2
