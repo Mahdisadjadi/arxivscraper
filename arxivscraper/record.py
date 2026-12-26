@@ -37,17 +37,26 @@ class Record(object):
 
     def _get_name(self, parent, attribute) -> str:
         """Extracts author name from an xml field"""
-        try:
-            return parent.find(ARXIV + attribute).text.lower()
-        except AttributeError:
-            return "n/a"
+        elem = parent.find(ARXIV + attribute)
+        if elem is not None and elem.text:
+            return elem.text.strip().lower()
+        return ""
 
     def _get_authors(self) -> List[str]:
         """Extract name of authors"""
         authors_xml = self.xml.findall(ARXIV + "authors/" + ARXIV + "author")
-        last_names = [self._get_name(author, "keyname") for author in authors_xml]
-        first_names = [self._get_name(author, "forenames") for author in authors_xml]
-        full_names = [a + " " + b for a, b in zip(first_names, last_names)]
+        full_names = []
+        for author in authors_xml:
+            parts = [
+                part
+                for part in (
+                    self._get_name(author, "forenames"),
+                    self._get_name(author, "keyname"),
+                )
+                if part
+            ]
+            if parts:
+                full_names.append(" ".join(parts))
         return full_names
 
     def _get_affiliation(self) -> List[str]:
