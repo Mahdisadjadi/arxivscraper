@@ -5,8 +5,10 @@ authors = [
     { name = "mahdisadjadi", email = "sadjadi.seyedmahdi@gmail.com" }
 ]
 requires-python = ">=3.10"
-dependencies = [
-    "pip>=25.1.1",
+dependencies = []
+
+[dependency-groups]
+dev = [
     "pytest>=8.4.1",
 ]
 

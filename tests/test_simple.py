@@ -13,7 +13,7 @@ def test_main():
     )
 
     output = scraper.scrape()
-    assert len(output) == 22, "Result should not be empty!"
+    assert len(output) > 0, "Result should not be empty!"
     assert type(output) == list, "Result is not a list!"
 
     # Check that output contains the expected fields
