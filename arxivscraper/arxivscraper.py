@@ -14,7 +14,7 @@ import datetime
 import json
 import time
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Literal, Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -30,6 +30,8 @@ from .constants import (
     subcats,
 )
 from .record import Record
+
+VALID_FILTER_MODES = ("any", "all", "all_keys")
 
 PHYSICS_RELATED_CATEGORIES = {
     "astro-ph": "physics:astro-ph",
@@ -74,6 +76,16 @@ class Scraper(object):
     filters: dict, optional
         A dictionary where keys are used to limit the saved results. Possible keys:
         categories, authors, title, abstract, affiliation. See the example below.
+    filter_mode: {'any', 'all', 'all_keys'}, optional
+        How keyword `filters` are combined. Default: 'any'.
+        - 'any': match if any keyword in any key matches (logical OR).
+        - 'all': match if every keyword in every key matches (logical AND).
+        - 'all_keys': match if every key has at least one matching keyword
+          (OR within each key, AND across keys).
+    filter_func: callable, optional
+        A predicate function taking a record dict and returning a bool. When both
+        `filters` and `filter_func` are provided, they are combined with logical AND
+        (`filter_func` only runs on records that pass `filters`).
 
     Example:
     Returning all eprints from `stat` category:
@@ -95,9 +107,18 @@ class Scraper(object):
         timeout: int = DEFAULT_TIMEOUT,
         retry_attempts: int = DEFAULT_RETRY_ATTEMPTS,
         filters: Optional[Dict[str, List[str]]] = None,
+        filter_mode: Literal["any", "all", "all_keys"] = "any",
+        filter_func: Optional[Callable[[Dict], bool]] = None,
     ):
         self.cat = str(category)
         self._validate_category(self.cat)
+        if filter_mode not in VALID_FILTER_MODES:
+            raise ValueError(
+                f"Invalid filter_mode: '{filter_mode}'. "
+                f"Expected one of {VALID_FILTER_MODES}."
+            )
+        if filter_func is not None and not callable(filter_func):
+            raise TypeError("filter_func must be callable or None.")
         self.t = t
         self.retry_delay = t
         self.timeout = timeout
@@ -121,7 +142,9 @@ class Scraper(object):
         self.url = f"{BASE}{urlencode(query_params, safe=':')}"
 
         self.filters: Dict[str, List[str]] = dict(filters) if filters else {}
-        self.append_all = not self.filters
+        self.filter_mode = filter_mode
+        self.filter_func = filter_func
+        self.append_all = not self.filters and self.filter_func is None
         self.keys = list(self.filters.keys())
 
     def _validate_category(self, category: str) -> None:
@@ -232,25 +255,67 @@ class Scraper(object):
                 extracted_records.append(record_data)
         return extracted_records
 
-    def _apply_filters(self, record: Dict) -> bool:
-        """Applies the filters to a single record using logical OR."""
-        for key in self.keys:
-            if key not in record:
-                continue
+    @staticmethod
+    def _get_filterable_values(record: Dict, key: str) -> Optional[List[str]]:
+        """Returns a list of string values for a filterable record field, or None."""
+        if key not in record:
+            return None
+        record_value = record[key]
+        if isinstance(record_value, str):
+            return [record_value]
+        if isinstance(record_value, list):
+            return record_value
+        return None
 
-            record_value = record[key]
-            if isinstance(record_value, str):
-                values = [record_value]
-            elif isinstance(record_value, list):
-                values = record_value
-            else:
-                continue
-
-            for word in self.filters[key]:
-                word_lower = word.lower()
-                if any(word_lower in val.lower() for val in values):
+    def _record_matches_filters(self, record: Dict) -> bool:
+        """Evaluates keyword `filters` according to `filter_mode`."""
+        if self.filter_mode == "any":
+            for key in self.keys:
+                values = self._get_filterable_values(record, key)
+                if values is None:
+                    continue
+                if any(
+                    word.lower() in val.lower()
+                    for word in self.filters[key]
+                    for val in values
+                ):
                     return True
-        return False
+            return False
+
+        if self.filter_mode == "all":
+            for key in self.keys:
+                values = self._get_filterable_values(record, key)
+                if values is None:
+                    return False
+                for word in self.filters[key]:
+                    word_lower = word.lower()
+                    if not any(word_lower in val.lower() for val in values):
+                        return False
+            return True
+
+        # filter_mode == "all_keys": OR within each key, AND across keys
+        for key in self.keys:
+            values = self._get_filterable_values(record, key)
+            if values is None:
+                return False
+            words = self.filters[key]
+            if not words:
+                continue
+            if not any(
+                word.lower() in val.lower()
+                for word in words
+                for val in values
+            ):
+                return False
+        return True
+
+    def _apply_filters(self, record: Dict) -> bool:
+        """Applies keyword filters and optional `filter_func` (combined with AND)."""
+        if self.filters and not self._record_matches_filters(record):
+            return False
+        if self.filter_func is not None:
+            return bool(self.filter_func(record))
+        return True
 
     def _get_next_url(self, xml_data: bytes) -> Optional[str]:
         """Extracts the resumption token to get the next page of results."""
