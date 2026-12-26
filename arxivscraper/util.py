@@ -1,6 +1,3 @@
-# %%
-
-import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from urllib.error import HTTPError, URLError
@@ -131,6 +128,3 @@ def create_arxiv_category_markdown_table():
         table += f"| `{code}` | {category} |\n"
 
     return table
-
-
-# %%
