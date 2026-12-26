@@ -9,6 +9,7 @@ returned as a list of dictionaries.
 import argparse
 import datetime
 import json
+import logging
 import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
@@ -28,6 +29,8 @@ from .constants import (
     subcats,
 )
 from .record import Record
+
+logger = logging.getLogger(__name__)
 
 VALID_FILTER_MODES = ("any", "all", "all_keys")
 
@@ -236,36 +239,39 @@ class Scraper(object):
                 if e.code == 503:
                     raw_retry_after = e.hdrs.get("retry-after") if e.hdrs else None
                     retry_after = self._parse_retry_after(raw_retry_after)
-                    print(f"Got 503. Retrying after {retry_after} seconds.")
+                    logger.warning("Got 503. Retrying after %s seconds.", retry_after)
                     if attempt == self.retry_attempts - 1:
                         raise
                     time.sleep(retry_after)
                 else:
-                    print(
-                        f"HTTP Error {e.code} during attempt {attempt + 1}/{self.retry_attempts}: {e}"
+                    logger.warning(
+                        "HTTP Error %s during attempt %s/%s: %s",
+                        e.code,
+                        attempt + 1,
+                        self.retry_attempts,
+                        e,
                     )
                     if attempt == self.retry_attempts - 1:
                         raise
                     sleep_time = self.retry_delay * (2**attempt)
-                    print(f"Retrying in {sleep_time} seconds...")
+                    logger.info("Retrying in %s seconds...", sleep_time)
                     time.sleep(sleep_time)
             except (URLError, OSError) as e:
-                print(f"Error during attempt {attempt + 1}/{self.retry_attempts}: {e}")
+                logger.warning(
+                    "Error during attempt %s/%s: %s",
+                    attempt + 1,
+                    self.retry_attempts,
+                    e,
+                )
                 if attempt == self.retry_attempts - 1:
                     raise
                 sleep_time = self.retry_delay * (2**attempt)
-                print(f"Retrying in {sleep_time} seconds...")
+                logger.info("Retrying in %s seconds...", sleep_time)
                 time.sleep(sleep_time)
         return b""
 
-    def _parse_records(self, xml_data: bytes) -> List[Dict]:
-        """Parses the XML and extracts records."""
-        try:
-            root = ET.fromstring(xml_data)
-        except ET.ParseError as e:
-            print(f"XML parsing error: {e}")
-            return []
-
+    def _parse_records_from_root(self, root: ET.Element) -> List[Dict]:
+        """Extracts records from a parsed OAI-PMH XML root element."""
         records = root.findall(OAI + "ListRecords/" + OAI + "record")
         extracted_records = []
         for record in records:
@@ -279,6 +285,16 @@ class Scraper(object):
             if self.append_all or self._apply_filters(record_data):
                 extracted_records.append(record_data)
         return extracted_records
+
+    def _parse_records(self, xml_data: bytes) -> List[Dict]:
+        """Parses the XML and extracts records."""
+        try:
+            root = ET.fromstring(xml_data)
+        except ET.ParseError as e:
+            logger.error("XML parsing error: %s", e)
+            return []
+
+        return self._parse_records_from_root(root)
 
     @staticmethod
     def _get_filterable_values(record: Dict, key: str) -> Optional[List[str]]:
@@ -342,13 +358,8 @@ class Scraper(object):
             return bool(self.filter_func(record))
         return True
 
-    def _get_next_url(self, xml_data: bytes) -> Optional[str]:
-        """Extracts the resumption token to get the next page of results."""
-        try:
-            root = ET.fromstring(xml_data)
-        except ET.ParseError:
-            return None
-
+    def _get_next_url_from_root(self, root: ET.Element) -> Optional[str]:
+        """Extracts the resumption token URL from a parsed OAI-PMH XML root element."""
         list_records = root.find(OAI + "ListRecords")
         if list_records is None:
             return None
@@ -356,6 +367,15 @@ class Scraper(object):
         if token is not None and token.text:
             return f"{BASE}{urlencode({'resumptionToken': token.text})}"
         return None
+
+    def _get_next_url(self, xml_data: bytes) -> Optional[str]:
+        """Extracts the resumption token to get the next page of results."""
+        try:
+            root = ET.fromstring(xml_data)
+        except ET.ParseError:
+            return None
+
+        return self._get_next_url_from_root(root)
 
     def scrape(self) -> List[Dict]:
         """Scrapes records from ArXiv."""
@@ -365,25 +385,30 @@ class Scraper(object):
         url: Optional[str] = self.url
         k = 1
         while url:
-            print("fetching up to", 1000 * k, "records...")
+            logger.info("fetching up to %s records...", 1000 * k)
             try:
                 xml_data = self._fetch_xml(url, deadline=deadline)
                 if not xml_data:
-                    print("No XML data received.")
+                    logger.warning("No XML data received.")
                     break
-                all_records.extend(self._parse_records(xml_data))
-                url = self._get_next_url(xml_data)
+                try:
+                    root = ET.fromstring(xml_data)
+                except ET.ParseError as e:
+                    logger.error("XML parsing error: %s", e)
+                    break
+                all_records.extend(self._parse_records_from_root(root))
+                url = self._get_next_url_from_root(root)
                 k += 1
             except Exception as e:
-                print(f"Error during scraping: {e}")
+                logger.error("Error during scraping: %s", e)
                 break
 
             if time.monotonic() >= deadline:
                 break
 
         t1 = time.monotonic()
-        print(f"Fetching is completed in {t1 - t0:.1f} seconds.")
-        print(f"Total number of records: {len(all_records)}")
+        logger.info("Fetching is completed in %.1f seconds.", t1 - t0)
+        logger.info("Total number of records: %s", len(all_records))
         return all_records
 
 
