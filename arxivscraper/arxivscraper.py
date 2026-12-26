@@ -86,6 +86,14 @@ class Scraper(object):
         A predicate function taking a record dict and returning a bool. When both
         `filters` and `filter_func` are provided, they are combined with logical AND
         (`filter_func` only runs on records that pass `filters`).
+    match_word_boundaries: bool, optional
+        If True, keyword `filters` match whole words only, so 'ai' does not match
+        'training'. Default: False (substring match).
+
+    Raises
+    ------
+    ValueError
+        If a date is not a valid 'YYYY-MM-DD' date, or `date_from` is after `date_until`.
 
     Example:
     Returning all eprints from `stat` category:
@@ -112,6 +120,7 @@ class Scraper(object):
         user_agent: str = DEFAULT_USER_AGENT,
         lowercase: bool = True,
         raise_on_error: bool = False,
+        match_word_boundaries: bool = False,
     ):
         self.cat = str(category)
         self._validate_category(self.cat)
@@ -134,6 +143,7 @@ class Scraper(object):
         today = datetime.date.today()
         self.f = date_from if date_from else str(today.replace(day=1))
         self.u = date_until if date_until else str(today)
+        self._validate_date_range(self.f, self.u)
 
         # Format category for OAI-PMH API
         # Convert cs:SE or cs.SE to cs:cs:SE format required by arXiv OAI-PMH API
@@ -150,11 +160,29 @@ class Scraper(object):
         self.filters: Dict[str, List[str]] = dict(filters) if filters else {}
         self.filter_mode = filter_mode
         self.filter_func = filter_func
+        self.match_word_boundaries = match_word_boundaries
         self.append_all = not self.filters and self.filter_func is None
         self.keys = list(self.filters.keys())
 
     def _validate_category(self, category: str) -> None:
         validate_category(category)
+
+    @staticmethod
+    def _validate_date_range(date_from: str, date_until: str) -> None:
+        """Raises ValueError unless both are YYYY-MM-DD dates in the right order."""
+        for name, value in (("date_from", date_from), ("date_until", date_until)):
+            try:
+                valid = str(datetime.datetime.strptime(str(value), "%Y-%m-%d").date())
+            except ValueError:
+                valid = None
+            if valid != str(value):  # strptime also takes '2025-1-1'
+                raise ValueError(
+                    f"Invalid {name}: '{value}'. Expected a date in format 'YYYY-MM-DD'."
+                )
+        if str(date_from) > str(date_until):
+            raise ValueError(
+                f"date_from ({date_from}) must not be after date_until ({date_until})."
+            )
 
     def _format_category_for_oai(self, category: str) -> str:
         return format_category_for_oai(category)
@@ -258,10 +286,18 @@ class Scraper(object):
         return get_filterable_values(record, key)
 
     def _record_matches_filters(self, record: Dict) -> bool:
-        return record_matches_filters(record, self.filters, self.filter_mode)
+        return record_matches_filters(
+            record, self.filters, self.filter_mode, self.match_word_boundaries
+        )
 
     def _apply_filters(self, record: Dict) -> bool:
-        return apply_filters(record, self.filters, self.filter_mode, self.filter_func)
+        return apply_filters(
+            record,
+            self.filters,
+            self.filter_mode,
+            self.filter_func,
+            self.match_word_boundaries,
+        )
 
     def _get_next_url_from_root(self, root: ET.Element) -> Optional[str]:
         """Extracts the resumption token URL from a parsed OAI-PMH XML root element."""

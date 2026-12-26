@@ -12,7 +12,7 @@ The `Scraper` class accepts the following parameters:
 
 - `date_from` (str, optional): Starting date in format `'YYYY-MM-DD'`. Defaults to the first day of the current month.
 
-- `date_until` (str, optional): End date in format `'YYYY-MM-DD'`. Defaults to today's date.
+- `date_until` (str, optional): End date in format `'YYYY-MM-DD'`. Defaults to today's date. A date in another format, or a `date_from` after `date_until`, raises a `ValueError`.
 
 - `t` (int, optional): Waiting time in seconds between retries on HTTP 503 errors. Default: `30`.
 
@@ -24,6 +24,8 @@ The `Scraper` class accepts the following parameters:
   - `'any'` *(default)*: Match if any word in any key matches (logical OR).
   - `'all'`: Match if every word in every key matches (logical AND).
   - `'all_keys'`: Match if every key has at least one matching word (OR within each key, AND across keys).
+
+- `match_word_boundaries` (bool, optional): If `True`, `filters` match whole words only, so `'ai'` matches `'an ai model'` but not `'training'`. On the command line: `--match-word-boundaries`. Default: `False`.
 
 - `filter_func` (callable, optional): Custom predicate taking a record dict and returning `bool`. When both `filters` and `filter_func` are provided, they are combined with logical AND (`filter_func` only runs on records that pass `filters`).
 

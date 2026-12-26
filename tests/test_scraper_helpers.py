@@ -170,3 +170,23 @@ def test_fetch_xml_raises_when_deadline_expired():
     with patch("arxivscraper.arxivscraper.time.monotonic", return_value=120.0):
         with pytest.raises(TimeoutError, match="Scraping timeout exceeded"):
             scraper._fetch_xml(scraper.url, deadline=115.0)
+
+
+@pytest.mark.parametrize("value", ["2025/01/01", "01-01-2025", "2025-1-1", "20250101", "2025-02-30", "today"])
+@pytest.mark.parametrize("name", ["date_from", "date_until"])
+def test_invalid_date_raises(name, value):
+    dates = {"date_from": "2025-01-01", "date_until": "2025-12-31", name: value}
+    with pytest.raises(ValueError, match=f"Invalid {name}"):
+        arxivscraper.Scraper(category="cs.SE", **dates)
+
+
+def test_date_from_after_date_until_raises():
+    with pytest.raises(ValueError, match="must not be after"):
+        arxivscraper.Scraper(category="cs.SE", date_from="2025-01-02", date_until="2025-01-01")
+
+
+def test_single_day_range_is_accepted():
+    scraper = arxivscraper.Scraper(
+        category="cs.SE", date_from="2025-01-01", date_until="2025-01-01"
+    )
+    assert "from=2025-01-01&until=2025-01-01" in scraper.url

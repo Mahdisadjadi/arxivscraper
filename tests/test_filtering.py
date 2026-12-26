@@ -96,6 +96,33 @@ class TestFilterModes:
         assert scraper._apply_filters(SAMPLE_RECORD) is True
 
 
+class TestWordBoundaries:
+    @staticmethod
+    def matches(filters, record=SAMPLE_RECORD, **kwargs):
+        scraper = arxivscraper.Scraper(category="cs.SE", filters=filters, **kwargs)
+        return scraper._apply_filters(record)
+
+    def test_substring_match_stays_the_default(self):
+        assert self.matches({"abstract": ["train"]}) is True
+
+    def test_part_of_a_word_does_not_match(self):
+        assert self.matches({"abstract": ["train"]}, match_word_boundaries=True) is False
+        assert self.matches({"abstract": ["TRAINING"]}, match_word_boundaries=True) is True
+        assert self.matches({"title": ["software engineering"]}, match_word_boundaries=True) is True
+
+    @pytest.mark.parametrize("mode", ["any", "all", "all_keys"])
+    def test_every_filter_mode(self, mode):
+        kwargs = {"filter_mode": mode, "match_word_boundaries": True}
+        assert self.matches({"authors": ["doe"], "title": ["deep"]}, **kwargs) is True
+        assert self.matches({"authors": ["do"], "title": ["dee"]}, **kwargs) is False
+
+    def test_keyword_with_symbols(self):
+        record = {"abstract": "bindings for c++ (and c) in a.i systems"}
+        for word, expected in [("c++", True), ("(and", True), ("a.i", True), ("c+", True), ("a.", False)]:
+            hit = self.matches({"abstract": [word]}, record, match_word_boundaries=True)
+            assert hit is expected, word
+
+
 class TestFilterFunc:
     def test_filter_func_only(self):
         scraper = arxivscraper.Scraper(

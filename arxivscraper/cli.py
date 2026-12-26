@@ -75,6 +75,12 @@ def get_arguments(argv: Optional[Sequence[str]] = None):
         help="How keyword --filters are combined (default: any)",
     )
     parser.add_argument(
+        "--match-word-boundaries",
+        dest="match_word_boundaries",
+        action="store_true",
+        help="Match --filters as whole words, so 'ai' does not match 'training'",
+    )
+    parser.add_argument(
         "--output",
         type=str,
         default=None,
@@ -171,6 +177,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         timeout=args.timeout,
         filters=args.filters,
         filter_mode=args.filter_mode,
+        match_word_boundaries=args.match_word_boundaries,
         user_agent=args.user_agent,
         lowercase=not args.preserve_case,
         raise_on_error=args.raise_on_error,
