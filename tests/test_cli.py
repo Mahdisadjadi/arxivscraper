@@ -26,7 +26,10 @@ SAMPLE_RECORDS = [
 
 def test_main_writes_jsonl_file(tmp_path):
     out_file = tmp_path / "out.jsonl"
-    with patch("arxivscraper.arxivscraper.Scraper.scrape", return_value=SAMPLE_RECORDS):
+    with patch(
+        "arxivscraper.arxivscraper.Scraper.iter_scrape",
+        return_value=iter(SAMPLE_RECORDS),
+    ):
         rc = cli.main(
             [
                 "--category",
@@ -46,7 +49,10 @@ def test_main_writes_jsonl_file(tmp_path):
 
 def test_main_writes_csv_file(tmp_path):
     out_file = tmp_path / "out.csv"
-    with patch("arxivscraper.arxivscraper.Scraper.scrape", return_value=SAMPLE_RECORDS):
+    with patch(
+        "arxivscraper.arxivscraper.Scraper.iter_scrape",
+        return_value=iter(SAMPLE_RECORDS),
+    ):
         rc = cli.main(["--category", "cs.SE", "--output", str(out_file)])
 
     assert rc == 0
@@ -57,9 +63,33 @@ def test_main_writes_csv_file(tmp_path):
 
 
 def test_main_defaults_to_stdout_jsonl(capsys):
-    with patch("arxivscraper.arxivscraper.Scraper.scrape", return_value=SAMPLE_RECORDS):
+    with patch(
+        "arxivscraper.arxivscraper.Scraper.iter_scrape",
+        return_value=iter(SAMPLE_RECORDS),
+    ):
         rc = cli.main(["--category", "cs.SE"])
 
     assert rc == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out.strip())["id"] == "2501.00001"
+
+
+def test_main_forwards_new_flags():
+    with patch("arxivscraper.arxivscraper.Scraper") as mock_scraper:
+        mock_scraper.return_value.iter_scrape.return_value = iter([])
+        rc = cli.main(
+            [
+                "--category",
+                "cond-mat.soft",
+                "--preserve-case",
+                "--raise-on-error",
+                "--user-agent",
+                "custom-agent/1.0",
+            ]
+        )
+
+    assert rc == 0
+    kwargs = mock_scraper.call_args.kwargs
+    assert kwargs["lowercase"] is False
+    assert kwargs["raise_on_error"] is True
+    assert kwargs["user_agent"] == "custom-agent/1.0"
