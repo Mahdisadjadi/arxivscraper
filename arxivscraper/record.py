@@ -22,13 +22,19 @@ class Record(object):
         self.created = self._get_text(ARXIV, "created")
         self.updated = self._get_text(ARXIV, "updated")
         self.doi = self._get_text(ARXIV, "doi")
+        self.comments = self._get_text(ARXIV, "comments")
+        self.journal_ref = self._get_text(ARXIV, "journal-ref")
+        self.report_no = self._get_text(ARXIV, "report-no")
+        self.license = self._get_text(ARXIV, "license")
+        self.msc_class = self._get_text(ARXIV, "msc-class")
+        self.acm_class = self._get_text(ARXIV, "acm-class")
         self.authors = self._get_authors()
         self.affiliation = self._get_affiliation()
 
     def _get_text(self, namespace: str, tag: str) -> str:
-        """Extracts text from an xml field"""
+        """Extracts text from an xml field, with runs of whitespace collapsed"""
         try:
-            text = self.xml.find(namespace + tag).text.strip().replace("\n", " ")
+            text = " ".join(self.xml.find(namespace + tag).text.split())
             return text.lower() if self.lowercase else text
         except AttributeError:
             return ""
@@ -81,5 +87,11 @@ class Record(object):
             "authors": self.authors,
             "affiliation": self.affiliation,
             "url": self.url,
+            "comments": self.comments,
+            "journal_ref": self.journal_ref,
+            "report_no": self.report_no,
+            "license": self.license,
+            "msc_class": self.msc_class,
+            "acm_class": self.acm_class,
         }
         return d
