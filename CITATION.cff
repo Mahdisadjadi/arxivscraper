@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software in your work or research, please cite it using the metadata below."
+title: "arxivscraper"
+authors:
+  - family-names: "Sadjadi"
+    given-names: "Mahdi"
+date-released: 2017-06-07
+doi: 10.5281/zenodo.889853
+url: "https://github.com/Mahdisadjadi/arxivscraper"
+repository-code: "https://github.com/Mahdisadjadi/arxivscraper"
+license: MIT
+keywords:
+  - arxiv
+  - scraper
+  - metadata
+  - oai-pmh
