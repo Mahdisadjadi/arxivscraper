@@ -11,8 +11,9 @@ class Record(object):
     object should be of xml.etree.ElementTree.Element.
     """
 
-    def __init__(self, xml_record):
+    def __init__(self, xml_record, lowercase: bool = True):
         self.xml = xml_record
+        self.lowercase = lowercase
         self.id = self._get_text(ARXIV, "id")
         self.url = "https://arxiv.org/abs/" + self.id
         self.title = self._get_text(ARXIV, "title")
@@ -27,9 +28,8 @@ class Record(object):
     def _get_text(self, namespace: str, tag: str) -> str:
         """Extracts text from an xml field"""
         try:
-            return (
-                self.xml.find(namespace + tag).text.strip().lower().replace("\n", " ")
-            )
+            text = self.xml.find(namespace + tag).text.strip().replace("\n", " ")
+            return text.lower() if self.lowercase else text
         except AttributeError:
             return ""
 
@@ -37,7 +37,8 @@ class Record(object):
         """Extracts author name from an xml field"""
         elem = parent.find(ARXIV + attribute)
         if elem is not None and elem.text:
-            return elem.text.strip().lower()
+            text = elem.text.strip()
+            return text.lower() if self.lowercase else text
         return ""
 
     def _get_authors(self) -> List[str]:
@@ -64,7 +65,7 @@ class Record(object):
         for author in authors:
             aff = author.find(ARXIV + "affiliation")
             if aff is not None and aff.text:
-                affiliations.append(aff.text.lower())
+                affiliations.append(aff.text.lower() if self.lowercase else aff.text)
         return affiliations
 
     def output(self) -> Dict:
