@@ -23,7 +23,7 @@ Repository = "https://github.com/Mahdisadjadi/arxivscraper"
 
 [dependency-groups]
 dev = [
-    "pytest>=8.4.1",
+    "pytest>=9.0.3",
 ]
 
 [build-system]

@@ -21,7 +21,7 @@ def get_oai_url(verb):
         The base URL for the OAI-PMH API
 
     """
-    return "http://export.arxiv.org/oai2?verb={verb}&".format(verb=verb)
+    return "https://export.arxiv.org/oai2?verb={verb}&".format(verb=verb)
 
 
 def get_arxiv_sets():
@@ -43,7 +43,7 @@ def get_arxiv_sets():
     url = get_oai_url("ListSets")
 
     try:
-        with urllib.request.urlopen(url) as response:
+        with urllib.request.urlopen(url, timeout=30) as response:
             # Check for HTTP errors
             if response.getcode() != 200:
                 print(f"HTTP Error: {response.getcode()} - {response.reason}")

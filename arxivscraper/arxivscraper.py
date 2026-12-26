@@ -203,7 +203,7 @@ class Scraper(object):
         """Fetches the XML from the given URL with retry mechanism."""
         for attempt in range(self.retry_attempts):
             try:
-                with urlopen(url) as response:
+                with urlopen(url, timeout=self.timeout) as response:
                     return response.read()
             except HTTPError as e:
                 if e.code == 503:
