@@ -1,5 +1,10 @@
+import datetime
+import email.utils
+import io
 import os
 import sys
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -100,6 +105,19 @@ def test_get_next_url_returns_none_without_token():
     assert scraper._get_next_url(xml_no_token) is None
 
 
+def test_get_next_url_urlencodes_resumption_token():
+    xml_special_token = b"""<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
+      <ListRecords>
+        <resumptionToken>abc+123/456=789&amp;foo=bar</resumptionToken>
+      </ListRecords>
+    </OAI-PMH>"""
+    scraper = arxivscraper.Scraper(
+        category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
+    )
+    next_url = scraper._get_next_url(xml_special_token)
+    assert next_url == f"{BASE}resumptionToken=abc%2B123%2F456%3D789%26foo%3Dbar"
+
+
 def test_url_uses_oai_category_format():
     scraper = arxivscraper.Scraper(
         category="cs.SE", date_from="2025-01-01", date_until="2025-01-02"
@@ -107,3 +125,45 @@ def test_url_uses_oai_category_format():
     assert "set=cs:cs:SE" in scraper.url
     assert "from=2025-01-01" in scraper.url
     assert "until=2025-01-02" in scraper.url
+
+
+def test_parse_retry_after_handles_seconds_dates_and_invalid_values():
+    scraper = arxivscraper.Scraper(category="cs.SE", t=30)
+    assert scraper._parse_retry_after("12") == 12
+    assert scraper._parse_retry_after(" -5 ") == 0
+    assert scraper._parse_retry_after("") == 30
+    assert scraper._parse_retry_after(None) == 30
+    assert scraper._parse_retry_after("not-a-valid-header") == 30
+
+    future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=20)
+    http_date = email.utils.format_datetime(future, usegmt=True)
+    parsed = scraper._parse_retry_after(http_date)
+    assert 15 <= parsed <= 20
+
+
+def test_fetch_xml_503_with_invalid_retry_after_falls_back_to_default():
+    scraper = arxivscraper.Scraper(category="cs.SE", t=7, retry_attempts=2)
+    err = HTTPError(
+        scraper.url,
+        503,
+        "Service Unavailable",
+        {"Retry-After": "invalid-value"},
+        io.BytesIO(b""),
+    )
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"<ok/>"
+
+    with (
+        patch("arxivscraper.arxivscraper.urlopen", side_effect=[err, FakeResponse()]),
+        patch("arxivscraper.arxivscraper.time.sleep") as mock_sleep,
+    ):
+        assert scraper._fetch_xml(scraper.url) == b"<ok/>"
+        mock_sleep.assert_called_once_with(7)
