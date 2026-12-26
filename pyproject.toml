@@ -14,7 +14,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Text Processing :: Markup :: LaTeX",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []
 
 [project.urls]
@@ -34,7 +34,7 @@ markers = [
 addopts = "-m 'not live'"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 extend-exclude = ["scripts"]
 
