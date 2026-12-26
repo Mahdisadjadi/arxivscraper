@@ -21,6 +21,12 @@ CSV_FIELDNAMES = (
     "authors",
     "affiliation",
     "url",
+    "comments",
+    "journal_ref",
+    "report_no",
+    "license",
+    "msc_class",
+    "acm_class",
 )
 
 

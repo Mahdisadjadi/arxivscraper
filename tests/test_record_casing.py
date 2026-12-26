@@ -49,3 +49,36 @@ def test_record_preserves_original_casing():
     assert record["authors"] == ["Jane Doe", "CMS Collaboration"]
     assert record["affiliation"] == ["UIUC"]
     assert record["url"] == "https://arxiv.org/abs/2501.00001"
+
+
+def test_record_collapses_whitespace():
+    xml = SAMPLE_XML.replace("Scaling Laws for\nLLMs", "Scaling  Laws\n  for\tLLMs")
+    record = Record(ET.fromstring(xml), lowercase=False).output()
+    assert record["title"] == "Scaling Laws for LLMs and GNNs"
+
+
+def test_record_exposes_extra_arxiv_fields():
+    extra = """
+  <comments>12 pages,
+  3 figures</comments>
+  <journal-ref>Phys. Rev. D 1 (2025) 2</journal-ref>
+  <report-no>CERN-1</report-no>
+  <license>http://creativecommons.org/licenses/by/4.0/</license>
+  <msc-class>68T07</msc-class>
+  <acm-class>I.2.6</acm-class>
+</arXiv>"""
+    xml = SAMPLE_XML.replace("</arXiv>", extra)
+    record = Record(ET.fromstring(xml), lowercase=False).output()
+    assert record["comments"] == "12 pages, 3 figures"
+    assert record["journal_ref"] == "Phys. Rev. D 1 (2025) 2"
+    assert record["report_no"] == "CERN-1"
+    assert record["license"] == "http://creativecommons.org/licenses/by/4.0/"
+    assert record["msc_class"] == "68T07"
+    assert record["acm_class"] == "I.2.6"
+    assert Record(ET.fromstring(xml)).output()["acm_class"] == "i.2.6"
+
+
+def test_missing_extra_fields_are_empty():
+    record = Record(ET.fromstring(SAMPLE_XML)).output()
+    for key in ("comments", "journal_ref", "report_no", "license", "msc_class", "acm_class"):
+        assert record[key] == ""

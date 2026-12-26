@@ -47,6 +47,14 @@ The `scrape()` method returns a list of dictionaries. For large date ranges or s
 - `created`: Creation date
 - `updated`: Last updated date
 - `url`: URL to the paper on arXiv
+- `comments`: Author comments, such as page count or venue
+- `journal_ref`: Journal reference
+- `report_no`: Report number
+- `license`: URL of the license
+- `msc_class`: Mathematics Subject Classification
+- `acm_class`: ACM Computing Classification
+
+A field that arXiv has no value for is an empty string.
 
 Example with pandas DataFrame:
 
