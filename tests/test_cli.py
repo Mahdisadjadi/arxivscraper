@@ -47,6 +47,15 @@ def test_main_writes_jsonl_file(tmp_path):
     assert json.loads(lines[0])["id"] == "2501.00001"
 
 
+def test_main_passes_match_word_boundaries():
+    with patch("arxivscraper.arxivscraper.Scraper") as scraper:
+        scraper.return_value.iter_scrape.return_value = []
+        cli.main(["--category", "cs.SE"])
+        assert scraper.call_args.kwargs["match_word_boundaries"] is False
+        cli.main(["--category", "cs.SE", "--match-word-boundaries"])
+        assert scraper.call_args.kwargs["match_word_boundaries"] is True
+
+
 def test_main_writes_csv_file(tmp_path):
     out_file = tmp_path / "out.csv"
     with patch(
