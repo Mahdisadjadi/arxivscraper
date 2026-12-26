@@ -1,6 +1,6 @@
 [project]
 name = "arxivscraper"
-version = "0.1.0"
+version = "0.1.1"
 description = "Get arXiv.org metadata within a date range and category"
 readme = "README.md"
 license = { text = "MIT" }
