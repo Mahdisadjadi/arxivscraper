@@ -220,11 +220,17 @@ class Scraper(object):
         except (TypeError, ValueError, OverflowError):
             return self.retry_delay
 
-    def _fetch_xml(self, url: str) -> bytes:
+    def _fetch_xml(self, url: str, deadline: Optional[float] = None) -> bytes:
         """Fetches the XML from the given URL with retry mechanism."""
         for attempt in range(self.retry_attempts):
+            request_timeout = self.timeout
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Scraping timeout exceeded.")
+                request_timeout = min(self.timeout, remaining)
             try:
-                with urlopen(url, timeout=self.timeout) as response:
+                with urlopen(url, timeout=request_timeout) as response:
                     return response.read()
             except HTTPError as e:
                 if e.code == 503:
@@ -353,14 +359,15 @@ class Scraper(object):
 
     def scrape(self) -> List[Dict]:
         """Scrapes records from ArXiv."""
-        t0 = time.time()
+        t0 = time.monotonic()
+        deadline = t0 + self.timeout
         all_records: List[Dict] = []
         url: Optional[str] = self.url
         k = 1
         while url:
             print("fetching up to", 1000 * k, "records...")
             try:
-                xml_data = self._fetch_xml(url)
+                xml_data = self._fetch_xml(url, deadline=deadline)
                 if not xml_data:
                     print("No XML data received.")
                     break
@@ -371,10 +378,10 @@ class Scraper(object):
                 print(f"Error during scraping: {e}")
                 break
 
-            if time.time() - t0 >= self.timeout:
+            if time.monotonic() >= deadline:
                 break
 
-        t1 = time.time()
+        t1 = time.monotonic()
         print(f"Fetching is completed in {t1 - t0:.1f} seconds.")
         print(f"Total number of records: {len(all_records)}")
         return all_records

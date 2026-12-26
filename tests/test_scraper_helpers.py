@@ -6,6 +6,8 @@ import sys
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+import pytest
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import arxivscraper
@@ -167,3 +169,33 @@ def test_fetch_xml_503_with_invalid_retry_after_falls_back_to_default():
     ):
         assert scraper._fetch_xml(scraper.url) == b"<ok/>"
         mock_sleep.assert_called_once_with(7)
+
+
+def test_fetch_xml_caps_socket_timeout_to_remaining_deadline():
+    scraper = arxivscraper.Scraper(category="cs.SE", timeout=300)
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"<ok/>"
+
+    with (
+        patch("arxivscraper.arxivscraper.time.monotonic", return_value=100.0),
+        patch(
+            "arxivscraper.arxivscraper.urlopen", return_value=FakeResponse()
+        ) as mock_urlopen,
+    ):
+        assert scraper._fetch_xml(scraper.url, deadline=115.0) == b"<ok/>"
+        mock_urlopen.assert_called_once_with(scraper.url, timeout=15.0)
+
+
+def test_fetch_xml_raises_when_deadline_expired():
+    scraper = arxivscraper.Scraper(category="cs.SE", timeout=300)
+    with patch("arxivscraper.arxivscraper.time.monotonic", return_value=120.0):
+        with pytest.raises(TimeoutError, match="Scraping timeout exceeded"):
+            scraper._fetch_xml(scraper.url, deadline=115.0)
