@@ -119,6 +119,8 @@ def create_arxiv_category_markdown_table():
     """
 
     data = get_arxiv_sets()
+    if data is None:
+        return ""
 
     # Initialize the table header
     table = "| Code | Category |\n"
