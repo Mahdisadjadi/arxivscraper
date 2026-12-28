@@ -35,7 +35,7 @@ The `Scraper` class accepts the following parameters:
 
 ## Output
 
-The `scrape()` method returns a list of dictionaries. For large date ranges or streaming pipelines, use `iter_scrape()` to yield records page-by-page without buffering everything in memory. Each dictionary represents a paper with the following fields:
+The `scrape()` method returns a list of dictionaries. For large date ranges, use `iter_records()` or the existing `iter_scrape()` to consume one record at a time. Each dictionary represents a paper with the following fields:
 
 - `id`: arXiv ID
 - `title`: Paper title
@@ -56,6 +56,33 @@ import pandas as pd
 output = scraper.scrape()
 df = pd.DataFrame(output)
 ```
+
+## Streaming records
+
+```python
+from arxivscraper import Scraper
+
+def progress(processed, estimated_total):
+    print(f"Read {processed} of {estimated_total or '?'} records")
+
+scraper = Scraper(category="stat")
+for paper in scraper.iter_records(progress_callback=progress, deduplicate=True):
+    print(paper["id"], paper["title"])
+```
+
+The scraper downloads and parses one XML page at a time. It converts records
+to dictionaries and applies filters as you request them. Stopping early skips
+the rest of the page and any later requests.
+
+Both options are per iteration. `deduplicate=True` stores the IDs seen so
+far and keeps the first matching record per nonempty ID. By default the
+scraper keeps duplicates and does not store IDs.
+
+The optional callback runs after each completed page.
+Progress counts server records, including deleted entries, duplicates and
+records excluded by filters. The server's [OAI-PMH estimate](https://www.openarchives.org/OAI/openarchivesprotocol.html#FlowControl)
+is `None` until a valid `completeListSize` arrives and may change between pages.
+Exceptions from your callback propagate to the caller.
 
 ## Filtering Results
 
