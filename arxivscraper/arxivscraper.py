@@ -40,6 +40,19 @@ from .filters import (
 from .record import Record
 
 logger = logging.getLogger(__name__)
+_RECORD_PATH = OAI + "ListRecords/" + OAI + "record"
+
+
+def _complete_list_size(root: ET.Element) -> Optional[int]:
+    """The server may omit its estimate or revise it between pages."""
+    token = root.find(OAI + "ListRecords/" + OAI + "resumptionToken")
+    if token is None:
+        return None
+    try:
+        size = int(token.get("completeListSize", ""))
+    except ValueError:
+        return None
+    return size if size > 0 else None
 
 __all__ = [
     "PHYSICS_RELATED_CATEGORIES",
@@ -227,21 +240,20 @@ class Scraper(object):
                 time.sleep(sleep_time)
         return b""
 
+    def _parse_record(self, record: ET.Element) -> Optional[Dict]:
+        """Convert one record, skipping deleted entries and non-matches."""
+        meta = record.find(OAI + "metadata/" + ARXIV + "arXiv")
+        if meta is None:
+            return None
+        data = Record(meta, lowercase=self.lowercase).output()
+        return data if self.append_all or self._apply_filters(data) else None
+
     def _parse_records_from_root(self, root: ET.Element) -> List[Dict]:
-        """Extracts records from a parsed OAI-PMH XML root element."""
-        records = root.findall(OAI + "ListRecords/" + OAI + "record")
-        extracted_records = []
-        for record in records:
-            metadata = record.find(OAI + "metadata")
-            if metadata is None:
-                continue
-            meta = metadata.find(ARXIV + "arXiv")
-            if meta is None:
-                continue
-            record_data = Record(meta, lowercase=self.lowercase).output()
-            if self.append_all or self._apply_filters(record_data):
-                extracted_records.append(record_data)
-        return extracted_records
+        return [
+            data
+            for record in root.iterfind(_RECORD_PATH)
+            if (data := self._parse_record(record)) is not None
+        ]
 
     def _parse_records(self, xml_data: bytes) -> List[Dict]:
         """Parses the XML and extracts records."""
@@ -299,10 +311,29 @@ class Scraper(object):
         raise RuntimeError(f"OAI-PMH error ({code}): {message}")
 
     def iter_scrape(self) -> Iterator[Dict]:
-        """Yields scraped records page-by-page from ArXiv."""
+        """Keep the existing streaming API for callers including the CLI."""
+        return self.iter_records()
+
+    def iter_records(
+        self,
+        *,
+        progress_callback: Optional[Callable[[int, Optional[int]], None]] = None,
+        deduplicate: bool = False,
+    ) -> Iterator[Dict]:
+        """Yield matching records one at a time.
+
+        After each completed page, call progress_callback with the cumulative
+        raw record count and latest completeListSize estimate (or None).
+        With deduplicate=True, keep the first match per nonempty arXiv ID.
+        """
+        if progress_callback is not None and not callable(progress_callback):
+            raise TypeError("progress_callback must be callable or None.")
         t0 = time.monotonic()
         deadline = t0 + self.timeout
         total = 0
+        processed = 0
+        estimated_size = None
+        seen = set() if deduplicate else None
         url: Optional[str] = self.url
         k = 1
         while url:
@@ -321,7 +352,16 @@ class Scraper(object):
                     break
                 if self._check_oai_error(root):
                     break
-                for record_data in self._parse_records_from_root(root):
+                for record in root.iterfind(_RECORD_PATH):
+                    # OAI counts deleted, filtered and duplicate entries too.
+                    processed += 1
+                    record_data = self._parse_record(record)
+                    if record_data is None:
+                        continue
+                    if seen is not None and record_data.get("id"):
+                        if record_data["id"] in seen:
+                            continue
+                        seen.add(record_data["id"])
                     total += 1
                     yield record_data
                 url = self._get_next_url_from_root(root)
@@ -331,6 +371,10 @@ class Scraper(object):
                 if self.raise_on_error:
                     raise
                 break
+
+            if progress_callback is not None:
+                estimated_size = _complete_list_size(root) or estimated_size
+                progress_callback(processed, estimated_size)
 
             if time.monotonic() >= deadline:
                 break
